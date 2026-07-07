@@ -19,6 +19,12 @@ from src.handlers.users import router as users_router
 from src.notifications.registry import registry
 from src.seeding.reader import load_and_validate
 from src.seeding.state import set_seeding_available
+from src.ws.dispatcher import WsDispatcher
+from src.ws.error import WsError
+from src.ws.handlers import register_all as register_ws_handlers
+
+ws_dispatcher = WsDispatcher()
+register_ws_handlers(ws_dispatcher)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("shareloop")
@@ -145,7 +151,64 @@ async def websocket_endpoint(ws: WebSocket):
 
     try:
         while True:
-            await ws.receive_text()
+            raw = await ws.receive_text()
+            req_id = None
+            action = None
+            try:
+                msg = json.loads(raw)
+                req_id = msg.get("id")
+                action = msg.get("type")
+                msg_data = msg.get("data", {})
+
+                if not action:
+                    raise WsError(400, "Missing 'type' field")
+
+                async with async_session_factory() as db:
+                    result = await ws_dispatcher.dispatch(action, msg_data, auth_user, db)
+                    await ws.send_text(
+                        json.dumps(
+                            {
+                                "id": req_id,
+                                "type": action,
+                                "status": "ok",
+                                "data": result,
+                            }
+                        )
+                    )
+            except WsError as e:
+                await ws.send_text(
+                    json.dumps(
+                        {
+                            "id": req_id,
+                            "type": action,
+                            "status": "error",
+                            "error": {"code": e.code, "message": e.message},
+                        }
+                    )
+                )
+            except json.JSONDecodeError:
+                await ws.send_text(
+                    json.dumps(
+                        {
+                            "id": req_id,
+                            "type": action,
+                            "status": "error",
+                            "error": {"code": 400, "message": "Invalid JSON"},
+                        }
+                    )
+                )
+            except Exception:
+                logger.exception("WS handler error")
+                await ws.send_text(
+                    json.dumps(
+                        {
+                            "id": req_id,
+                            "type": action,
+                            "status": "error",
+                            "error": {"code": 500, "message": "Internal server error"},
+                        }
+                    )
+                )
     except WebSocketDisconnect:
         pass
     finally:

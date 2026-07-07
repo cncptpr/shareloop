@@ -48,6 +48,7 @@ module = [
     "src.handlers.*",
     "src.models.*",
     "src.notifications.*",
+    "src.ws.*",
 ]
 ignore_errors = true
 

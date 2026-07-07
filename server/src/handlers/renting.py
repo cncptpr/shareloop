@@ -1,5 +1,3 @@
-import json
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,31 +8,10 @@ from src.models.openapi import (
     CreateOfferRequest,
     SendMessageRequest,
 )
-from src.notifications.registry import registry
+from src.notifications.notify import notify_rent_request_participant
 from src.services import renting as renting_service
 
 router = APIRouter(tags=["renting"])
-
-
-async def _notify_other(
-    db: AsyncSession,
-    request_id: int,
-    current_user_id: int,
-    event_type: str,
-    data: dict,
-):
-    detail = await renting_service.get_rent_request_by_id(db, request_id, current_user_id)
-    if detail is None:
-        return
-    other_id = detail.requester.id if current_user_id != detail.requester.id else detail.owner_id
-    payload = json.dumps(
-        {
-            "type": event_type,
-            "rent_request_id": request_id,
-            "data": data,
-        }
-    )
-    await registry.notify(other_id, payload)
 
 
 @router.post("/api/items/{item_id}/rent-requests", status_code=status.HTTP_201_CREATED)
@@ -91,7 +68,7 @@ async def api_send_message(
     msg = await renting_service.send_message(db, request_id, user.id, body.content)
     if msg is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    await _notify_other(
+    await notify_rent_request_participant(
         db,
         request_id,
         user.id,
@@ -119,7 +96,7 @@ async def api_create_offer(
     )
     if offer is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    await _notify_other(
+    await notify_rent_request_participant(
         db,
         request_id,
         user.id,
@@ -138,7 +115,7 @@ async def api_accept_offer(
     offer = await renting_service.accept_offer(db, offer_id, user.id)
     if offer is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    await _notify_other(
+    await notify_rent_request_participant(
         db,
         offer.rent_request_id,
         user.id,
@@ -157,7 +134,7 @@ async def api_confirm_borrow(
     detail = await renting_service.confirm_borrow(db, request_id, user.id)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-    await _notify_other(
+    await notify_rent_request_participant(
         db,
         request_id,
         user.id,
@@ -176,7 +153,7 @@ async def api_confirm_return(
     detail = await renting_service.confirm_return(db, request_id, user.id)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-    await _notify_other(
+    await notify_rent_request_participant(
         db,
         request_id,
         user.id,

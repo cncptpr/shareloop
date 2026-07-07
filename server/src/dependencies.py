@@ -9,6 +9,7 @@ from src.auth.tokens import hash_token
 from src.database import get_db
 from src.db.models import Session as SessionModel
 from src.db.models import User
+from src.ws.error import WsError
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -77,3 +78,9 @@ async def get_optional_user(
         return None
     result = await db.execute(select(User).where(User.id == session.user_id))
     return result.scalar_one_or_none()
+
+
+def require_user(user: User | None) -> User:
+    if user is None:
+        raise WsError(401, "Unauthorized")
+    return user

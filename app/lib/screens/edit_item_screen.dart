@@ -195,8 +195,8 @@ class _EditItemScreenState extends ConsumerState<EditItemScreen>
     );
 
     debugPrint('[editItem] Updating item $itemId...');
-    final textFuture = AppConfig.apiClient.updateItem(itemId, textRequest);
-    final imagesFuture = AppConfig.apiClient.editItemImages(
+    final textFuture = AppConfig.wsApi!.updateItem(itemId, textRequest);
+    final imagesFuture = AppConfig.wsApi!.editItemImages(
       itemId,
       imagesRequest,
     );

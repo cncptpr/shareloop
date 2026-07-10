@@ -40,7 +40,7 @@ class ItemScreen extends ConsumerWidget {
     if (confirmed != true) return;
 
     try {
-      await AppConfig.apiClient.deleteItem(itemId);
+      await AppConfig.wsApi!.deleteItem(itemId);
       if (context.mounted) {
         ref.invalidate(featuredItemsProvider);
         Navigator.pop(context);

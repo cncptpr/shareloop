@@ -2,7 +2,7 @@ from src.ws.dispatcher import WsDispatcher
 
 
 def register_all(disp: WsDispatcher):
-    from . import items, ratings, renting, users
+    from . import auth, items, ratings, renting, seeding, users
 
     disp.register_all({
         "items:featured": items.handle_featured_items,
@@ -34,4 +34,12 @@ def register_all(disp: WsDispatcher):
         "users:unfollow": users.handle_unfollow_user,
         "users:avatar:upload": users.handle_upload_avatar,
         "users:avatar:delete": users.handle_delete_avatar,
+        "auth:register": auth.handle_register,
+        "auth:login": auth.handle_login,
+        "auth:refresh": auth.handle_refresh,
+        "auth:verify": auth.handle_verify,
+        "auth:logout": auth.handle_logout,
+        "seeding:info": seeding.handle_get_info,
+        "seeding:seed": seeding.handle_seed,
+        "seeding:decline": seeding.handle_decline_seed,
     })

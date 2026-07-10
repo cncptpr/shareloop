@@ -185,7 +185,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       final userId = widget.profile.id;
 
       if (_removeAvatar && widget.profile.avatarUuid != null) {
-        await AppConfig.apiClient.deleteUserAvatar(userId);
+        await AppConfig.wsApi!.deleteUserAvatar(userId);
       }
 
       if (_newAvatar != null) {
@@ -196,14 +196,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           filename: _newAvatar!.name,
           sortOrder: 0,
         );
-        await AppConfig.apiClient.uploadUserAvatar(userId, request);
+        await AppConfig.wsApi!.uploadUserAvatar(userId, request);
       }
 
       final profileRequest = UpdateUserProfileRequest(
         name: _nameController.text.trim(),
         bio: _bioController.text.trim().isEmpty ? null : _bioController.text.trim(),
       );
-      await AppConfig.apiClient.updateUserProfile(userId, profileRequest);
+      await AppConfig.wsApi!.updateUserProfile(userId, profileRequest);
 
       if (mounted) Navigator.pop(context, true);
     } catch (_) {

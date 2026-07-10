@@ -8,15 +8,14 @@ final myRentRequestsProvider =
     FutureProvider<List<RentRequestOverview>>((ref) async {
   final user = ref.watch(authProvider).value;
   if (user == null) return [];
-  final result = await AppConfig.apiClient.getRentRequests();
-  return result ?? [];
+  return await AppConfig.wsApi!.getRentRequests();
 });
 
 final rentRequestProvider =
     FutureProvider.autoDispose.family<RentRequestDetail?, int>(
   (ref, requestId) async {
     try {
-      return await AppConfig.apiClient.getRentRequest(requestId);
+      return await AppConfig.wsApi!.getRentRequest(requestId);
     } catch (_) {
       return null;
     }
@@ -25,7 +24,7 @@ final rentRequestProvider =
 
 Future<RentRequestDetail?> createRentRequest(int itemId) async {
   try {
-    return await AppConfig.apiClient.createRentRequest(itemId);
+    return await AppConfig.wsApi!.createRentRequest(itemId);
   } catch (_) {
     return null;
   }
@@ -33,7 +32,7 @@ Future<RentRequestDetail?> createRentRequest(int itemId) async {
 
 Future<Message?> sendMessage(int requestId, String content) async {
   try {
-    return await AppConfig.apiClient.sendMessage(
+    return await AppConfig.wsApi!.sendMessage(
       requestId,
       SendMessageRequest(content: content),
     );
@@ -45,7 +44,7 @@ Future<Message?> sendMessage(int requestId, String content) async {
 Future<RentOffer?> createOffer(
     int requestId, DateTime startDate, DateTime endDate) async {
   try {
-    return await AppConfig.apiClient.createOffer(
+    return await AppConfig.wsApi!.createOffer(
       requestId,
       CreateOfferRequest(startDate: startDate, endDate: endDate),
     );
@@ -56,7 +55,7 @@ Future<RentOffer?> createOffer(
 
 Future<RentOffer?> acceptOffer(int offerId) async {
   try {
-    return await AppConfig.apiClient.acceptOffer(offerId);
+    return await AppConfig.wsApi!.acceptOffer(offerId);
   } catch (_) {
     return null;
   }
@@ -64,7 +63,7 @@ Future<RentOffer?> acceptOffer(int offerId) async {
 
 Future<RentRequestDetail?> confirmBorrow(int requestId) async {
   try {
-    return await AppConfig.apiClient.confirmBorrow(requestId);
+    return await AppConfig.wsApi!.confirmBorrow(requestId);
   } catch (_) {
     return null;
   }
@@ -72,7 +71,7 @@ Future<RentRequestDetail?> confirmBorrow(int requestId) async {
 
 Future<RentRequestDetail?> confirmReturn(int requestId) async {
   try {
-    return await AppConfig.apiClient.confirmReturn(requestId);
+    return await AppConfig.wsApi!.confirmReturn(requestId);
   } catch (_) {
     return null;
   }
@@ -80,6 +79,6 @@ Future<RentRequestDetail?> confirmReturn(int requestId) async {
 
 Future<void> markRentRequestRead(int requestId) async {
   try {
-    await AppConfig.apiClient.markRentRequestRead(requestId);
+    await AppConfig.wsApi!.markRentRequestRead(requestId);
   } catch (_) {}
 }

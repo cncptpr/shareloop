@@ -140,7 +140,7 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
     List<DateRange> bookedRanges = [];
     if (itemId != null) {
       try {
-        bookedRanges = (await AppConfig.apiClient.getBookedDates(itemId)) ?? [];
+        bookedRanges = await AppConfig.wsApi!.getBookedDates(itemId);
       } catch (_) {
         bookedRanges = [];
       }

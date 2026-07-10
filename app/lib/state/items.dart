@@ -7,14 +7,14 @@ import 'package:shareloop/state/location_search.dart';
 final featuredItemsProvider = FutureProvider<List<ItemOverview>>((ref) async {
   final location = ref.watch(effectiveLatLngProvider);
 
-  return (await AppConfig.apiClient.getFeaturedItems(latLng: location)) ?? [];
+  return await AppConfig.wsApi!.getFeaturedItems(latLng: location);
 });
 
 final searchItemsProvider = FutureProvider<List<ItemOverview>>((ref) async {
   final filters = ref.watch(searchFiltersProvider);
   final location = ref.watch(effectiveLatLngProvider);
 
-  return (await AppConfig.apiClient.searchItems(
+  return await AppConfig.wsApi!.searchItems(
     itemSearchRequest: filters.toRequest(location),
-  )) ?? [];
+  );
 });

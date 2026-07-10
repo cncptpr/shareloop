@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openapi/api.dart' show ApiException;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../app_config.dart';
 import '../services/notification_service.dart';
 import 'auth.dart';
 import 'renting.dart';
+import 'ws_api_client.dart';
 
 final webSocketProvider = Provider<WebSocketService>((ref) {
   final service = WebSocketService(ref);
@@ -21,21 +23,27 @@ class WebSocketService {
   Timer? _reconnectTimer;
   bool _disposed = false;
   int _reconnectAttempts = 0;
+  final Map<String, Completer<Object?>> _pending = {};
+  final Set<String> _pendingKeys = {};
+  int _reqCounter = 0;
+  // ignore: unused_field
+  bool _authenticated = false;
+  late final WsApiClient api;
 
   int? currentChatRequestId;
 
   WebSocketService(this._ref) {
+    api = WsApiClient((action, data) => request(action, data));
+    AppConfig.wsApi = api;
     _setupAuthListener();
+    _connect();
   }
 
   void _setupAuthListener() {
     _ref.listen(authProvider, (previous, next) {
       final user = next.value;
-      _reconnectAttempts = 0;
       if (user != null) {
-        _connect();
-      } else {
-        _disconnect();
+        _sendAuth();
       }
     });
   }
@@ -70,28 +78,66 @@ class WebSocketService {
         _onMessage,
         onError: (e) {
           debugPrint('[ws] stream error: $e');
+          _rejectAllPending();
           _scheduleReconnect();
         },
         onDone: () {
           debugPrint('[ws] stream closed');
+          _rejectAllPending();
           _scheduleReconnect();
         },
       );
-      Future.delayed(const Duration(milliseconds: 100), _sendAuth);
+      Future.delayed(const Duration(milliseconds: 100), _sendAuthIfToken);
     } catch (e) {
       debugPrint('[ws] connect error: $e');
       _scheduleReconnect();
     }
   }
 
-  void _sendAuth() {
-    final token = AppConfig.bearerAuth.accessToken as String?;
+  void _sendAuthIfToken() {
+    final token = AppConfig.accessToken as String?;
     if (token != null && token.isNotEmpty) {
-      debugPrint('[ws] Sending auth');
-      _channel?.sink.add(jsonEncode({'type': 'auth', 'token': token}));
-    } else {
-      debugPrint('[ws] No token, disconnecting');
-      _disconnect();
+      _sendAuth();
+    }
+  }
+
+  void _sendAuth() {
+    if (_channel == null) return;
+    final token = AppConfig.accessToken as String?;
+    if (token == null || token.isEmpty) return;
+    debugPrint('[ws] Sending auth');
+    _channel?.sink.add(jsonEncode({'type': 'auth', 'token': token}));
+  }
+
+  Future<dynamic> request(
+    String action,
+    Map<String, dynamic> data,
+  ) async {
+    final id = 'r${++_reqCounter}';
+    final completer = Completer<dynamic>();
+    _pending[id] = completer;
+    _pendingKeys.add(id);
+
+    final msg = jsonEncode({
+      'id': id,
+      'type': action,
+      'data': data,
+    });
+
+    if (_channel == null) {
+      _pending.remove(id);
+      _pendingKeys.remove(id);
+      throw WsConnectionException('WebSocket not connected');
+    }
+
+    _channel!.sink.add(msg);
+
+    try {
+      return await completer.future.timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      _pending.remove(id);
+      _pendingKeys.remove(id);
+      throw WsTimeoutException('Request $action timed out');
     }
   }
 
@@ -99,30 +145,62 @@ class WebSocketService {
     _reconnectAttempts = 0;
     try {
       final msg = jsonDecode(raw as String) as Map<String, dynamic>;
-      final type = msg['type'] as String?;
 
-      if (type == 'auth') {
-        debugPrint('[ws] Received auth response: ${msg['status']}');
-        if (msg['status'] == 'error' || msg['status'] == 'timeout') {
-          _disconnect();
+      // Auth response
+      if (msg['type'] == 'auth') {
+        debugPrint('[ws] Auth response: ${msg['status']}');
+        _authenticated = msg['status'] == 'ok';
+        return;
+      }
+
+      // Push event (no id) — invalidate providers
+      if (!msg.containsKey('id') || msg['id'] == null) {
+        final type = msg['type'] as String?;
+        final requestId = msg['rent_request_id'] as int?;
+        if (type == null || requestId == null) return;
+
+        debugPrint('[ws] Push event: $type for request $requestId');
+        _ref.invalidate(rentRequestProvider(requestId));
+        _ref.invalidate(myRentRequestsProvider);
+
+        final currentChatId = currentChatRequestId;
+        if (requestId != currentChatId) {
+          _showNotification(type);
         }
         return;
       }
 
-      final requestId = msg['rent_request_id'] as int?;
-      if (type == null || requestId == null) return;
-
-      debugPrint('[ws] Received update: $type for request $requestId');
-      _ref.invalidate(rentRequestProvider(requestId));
-      _ref.invalidate(myRentRequestsProvider);
-
-      final currentChatId = currentChatRequestId;
-      if (requestId != currentChatId) {
-        _showNotification(type);
+      // Response to a pending request
+      final id = msg['id'] as String?;
+      if (id != null && _pendingKeys.contains(id)) {
+        final completer = _pending.remove(id);
+        _pendingKeys.remove(id);
+        if (completer != null) {
+          if (msg['status'] == 'ok') {
+            completer.complete(msg['data']);
+          } else {
+            final err = msg['error'] as Map<String, dynamic>?;
+            final code = err?['code'] ?? 500;
+            final message = err?['message'] ?? 'Unknown error';
+            completer.completeError(
+              WsResponseException(code as int, message as String),
+            );
+          }
+        }
       }
     } catch (e) {
       debugPrint('[ws] malformed message: $e');
     }
+  }
+
+  void _rejectAllPending() {
+    for (final entry in _pending.entries) {
+      if (!entry.value.isCompleted) {
+        entry.value.completeError(WsConnectionException('WebSocket disconnected'));
+      }
+    }
+    _pending.clear();
+    _pendingKeys.clear();
   }
 
   void _scheduleReconnect() {
@@ -150,6 +228,7 @@ class WebSocketService {
 
   void dispose() {
     _disposed = true;
+    _rejectAllPending();
     _disconnect();
   }
 
@@ -168,4 +247,24 @@ class WebSocketService {
       body: _notificationBody(type),
     );
   }
+}
+
+class WsConnectionException implements Exception {
+  final String message;
+  WsConnectionException(this.message);
+
+  @override
+  String toString() => 'WsConnectionException: $message';
+}
+
+class WsTimeoutException implements Exception {
+  final String message;
+  WsTimeoutException(this.message);
+
+  @override
+  String toString() => 'WsTimeoutException: $message';
+}
+
+class WsResponseException extends ApiException {
+  WsResponseException(super.code, super.message);
 }

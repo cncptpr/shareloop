@@ -371,9 +371,9 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
     setState(() => _loading = true);
     try {
       if (widget.isFollowed == true) {
-        await AppConfig.apiClient.unfollowUser(widget.userId);
+        await AppConfig.wsApi!.unfollowUser(widget.userId);
       } else {
-        await AppConfig.apiClient.followUser(widget.userId);
+        await AppConfig.wsApi!.followUser(widget.userId);
       }
       ref.invalidate(userProfileProvider(widget.userId));
     } catch (_) {

@@ -130,7 +130,7 @@ class EditItemFormNotifier extends ItemFormNotifier {
 
   Future<void> _loadFromServer() async {
     try {
-      final item = await AppConfig.apiClient.getItemEdit(itemId);
+      final item = await AppConfig.wsApi!.getItemEdit(itemId);
       if (item == null) return;
       SearchedLocation? location;
       if (item.city != null) {
@@ -176,7 +176,7 @@ final editItemFormProvider =
 
 Future<int?> createItem(CreateItemRequest request) async {
   debugPrint('[createItem] Sending request: ${request.toJson()}');
-  final result = await AppConfig.apiClient.createItem(request);
+  final result = await AppConfig.wsApi!.createItem(request);
   debugPrint('[createItem] Response: $result');
   return result?.id;
 }
@@ -192,7 +192,7 @@ Future<String> uploadImage(int itemId, XFile file, int sortOrder) async {
   debugPrint(
     '[uploadImage] Uploading ${file.name} for item $itemId (order: $sortOrder)',
   );
-  final result = await AppConfig.apiClient.uploadItemImage(itemId, request);
+  final result = await AppConfig.wsApi!.uploadItemImage(itemId, request);
   debugPrint('[uploadImage] Response: $result');
   return result!.uuid;
 }
@@ -202,14 +202,14 @@ Future<CreateItemResponse?> updateItem(
   UpdateItemRequest request,
 ) async {
   debugPrint('[updateItem] Sending request: ${request.toJson()}');
-  final result = await AppConfig.apiClient.updateItem(itemId, request);
+  final result = await AppConfig.wsApi!.updateItem(itemId, request);
   debugPrint('[updateItem] Response: $result');
   return result;
 }
 
 Future<void> editItemImages(int itemId, EditItemImagesRequest request) async {
   debugPrint('[editItemImages] Sending request: ${request.toJson()}');
-  await AppConfig.apiClient.editItemImages(itemId, request);
+  await AppConfig.wsApi!.editItemImages(itemId, request);
   debugPrint('[editItemImages] Done');
 }
 

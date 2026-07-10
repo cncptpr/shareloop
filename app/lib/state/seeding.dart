@@ -8,7 +8,7 @@ import 'package:shareloop/state/token_storage.dart';
 
 final serverInfoProvider = FutureProvider<ServerInfo?>((ref) async {
   try {
-    return await AppConfig.apiClient.getInfo();
+    return await AppConfig.wsApi!.getInfo();
   } on ApiException catch (e) {
     debugPrint('[seeding] getInfo failed: ${e.code} ${e.message}');
     return null;
@@ -20,7 +20,7 @@ final serverInfoProvider = FutureProvider<ServerInfo?>((ref) async {
 
 Future<void> performSeed() async {
   try {
-    await AppConfig.apiClient.seedDatabase();
+    await AppConfig.wsApi!.seedDatabase();
 
     final loggedIn = await hasTokens();
     if (loggedIn) await logout();
@@ -85,7 +85,7 @@ void _showStartupSeedDialog() {
         TextButton(
           onPressed: () async {
             Navigator.of(ctx).pop();
-            await AppConfig.apiClient.declineSeed();
+            await AppConfig.wsApi!.declineSeed();
           },
           child: const Text('Nein'),
         ),

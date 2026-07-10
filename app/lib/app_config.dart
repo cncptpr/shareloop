@@ -1,5 +1,4 @@
-import 'package:openapi/api.dart';
-import 'package:shareloop/state/retry_api_client.dart';
+import 'package:shareloop/state/ws_api_client.dart';
 
 class AppConfig {
   /// The Url under which the app can reach the server.
@@ -25,11 +24,12 @@ class AppConfig {
   static const selectedLocationKey = '${storageNamespace}selected_location';
   static const storedLocationsKey = '${storageNamespace}stored_locations';
 
-  static final HttpBearerAuth bearerAuth = HttpBearerAuth();
+  /// Stores the current access token for WS auth.
+  static String accessToken = '';
 
-  static final DefaultApi apiClient = DefaultApi(
-    RetryApiClient(basePath: apiBaseUrl, authentication: bearerAuth),
-  );
+  /// WebSocket client for all data operations.
+  /// Set by WebSocketService on construction.
+  static WsApiClient? wsApi;
 
   static String imageUrl(String uuid) => '$apiBaseUrl/images/$uuid';
 }

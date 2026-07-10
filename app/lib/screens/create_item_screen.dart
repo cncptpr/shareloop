@@ -158,7 +158,7 @@ class _CreateItemScreenState extends ConsumerState<CreateItemScreen>
       );
 
       debugPrint('[createItem] Creating item...');
-      final result = await AppConfig.apiClient.createItem(request);
+      final result = await AppConfig.wsApi!.createItem(request);
       debugPrint('[createItem] Response: $result');
 
       if (result != null && mounted) {

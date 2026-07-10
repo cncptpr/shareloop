@@ -6,7 +6,7 @@ Future<UserRating?> submitUserRating({
   required SubmitUserRatingRequest userRating,
 }) async {
   try {
-    return await AppConfig.apiClient.submitUserRating(requestId, userRating);
+    return await AppConfig.wsApi!.submitUserRating(requestId, userRating);
   } catch (_) {
     return null;
   }
@@ -17,7 +17,7 @@ Future<ItemRating?> submitItemRating({
   required SubmitItemRatingRequest itemRating,
 }) async {
   try {
-    return await AppConfig.apiClient.submitItemRating(requestId, itemRating);
+    return await AppConfig.wsApi!.submitItemRating(requestId, itemRating);
   } catch (_) {
     return null;
   }

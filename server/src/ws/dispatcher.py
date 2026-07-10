@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.models import User
 
-WsHandler = Callable[[dict[str, Any], User | None, AsyncSession], Awaitable[Any]]
+WsHandler = Callable[..., Awaitable[Any]]
 
 
 class WsDispatcher:
@@ -22,10 +22,10 @@ class WsDispatcher:
         self._handlers.update(mapping)
 
     async def dispatch(
-        self, action: str, data: dict[str, Any], user: User | None, db: AsyncSession
+        self, action: str, data: dict[str, Any], user: User | None, db: AsyncSession, **kwargs: Any
     ) -> Any:
         handler = self._handlers.get(action)
         if handler is None:
             from src.ws.error import WsError
             raise WsError(400, f"Unknown action: {action}")
-        return await handler(data, user, db)
+        return await handler(data, user, db, **kwargs)

@@ -13,9 +13,7 @@ from alembic import command
 from src.config import settings
 from src.database import async_session_factory
 from src.db.models import SeedMeta, User
-from src.handlers import auth, images, items, ratings, renting
-from src.handlers.seeding import router as seeding_router
-from src.handlers.users import router as users_router
+from src.handlers import images
 from src.notifications.registry import registry
 from src.seeding.reader import load_and_validate
 from src.seeding.state import set_seeding_available
@@ -52,13 +50,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth.router)
-app.include_router(items.router)
-app.include_router(ratings.router)
-app.include_router(renting.router)
 app.include_router(images.router)
-app.include_router(seeding_router)
-app.include_router(users_router)
 
 
 @app.on_event("startup")
@@ -100,54 +92,7 @@ async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
     auth_user: User | None = None
     auth_subject: int | None = None
-
-    try:
-        raw = await asyncio.wait_for(ws.receive_text(), timeout=5.0)
-    except TimeoutError:
-        await ws.send_text(json.dumps({"type": "auth", "status": "timeout"}))
-        await ws.close()
-        return
-    except WebSocketDisconnect:
-        return
-
-    try:
-        msg = json.loads(raw)
-        if msg.get("type") != "auth" or "token" not in msg:
-            raise ValueError("invalid")
-        token = msg["token"]
-    except (json.JSONDecodeError, ValueError):
-        await ws.send_text(json.dumps({"type": "auth", "status": "error"}))
-        await ws.close()
-        return
-
-    from src.auth.tokens import hash_token
-    token_hash = hash_token(token)
-    from datetime import datetime
-
-    from src.db.models import Session as SessionModel
-
-    async with async_session_factory() as db:
-        result = await db.execute(
-            select(SessionModel).where(
-                SessionModel.token_hash == token_hash,
-                SessionModel.expires_at > datetime.now(UTC),
-            )
-        )
-        session = result.scalar_one_or_none()
-        if session is None:
-            await ws.send_text(json.dumps({"type": "auth", "status": "error"}))
-            await ws.close()
-            return
-        result = await db.execute(select(User).where(User.id == session.user_id))
-        auth_user = result.scalar_one_or_none()  # type: ignore[assignment]
-        if auth_user is None:
-            await ws.send_text(json.dumps({"type": "auth", "status": "error"}))
-            await ws.close()
-            return
-
-    auth_subject = auth_user.id
-    await registry.register(auth_subject, ws)
-    await ws.send_text(json.dumps({"type": "auth", "status": "ok"}))
+    auth_token_hash: str | None = None
 
     try:
         while True:
@@ -156,15 +101,81 @@ async def websocket_endpoint(ws: WebSocket):
             action = None
             try:
                 msg = json.loads(raw)
-                req_id = msg.get("id")
-                action = msg.get("type")
-                msg_data = msg.get("data", {})
+            except json.JSONDecodeError:
+                await ws.send_text(
+                    json.dumps(
+                        {
+                            "id": None,
+                            "type": None,
+                            "status": "error",
+                            "error": {"code": 400, "message": "Invalid JSON"},
+                        }
+                    )
+                )
+                continue
 
-                if not action:
-                    raise WsError(400, "Missing 'type' field")
+            # Handle inline auth (optional — once per connection)
+            if msg.get("type") == "auth" and auth_subject is None:
+                token = msg.get("token")
+                if not token:
+                    await ws.send_text(json.dumps({"type": "auth", "status": "error"}))
+                    continue
+                from src.auth.tokens import hash_token
+
+                auth_token_hash = hash_token(token)
+                from datetime import datetime
+
+                from src.db.models import Session as SessionModel
 
                 async with async_session_factory() as db:
-                    result = await ws_dispatcher.dispatch(action, msg_data, auth_user, db)
+                    result = await db.execute(
+                        select(SessionModel).where(
+                            SessionModel.token_hash == auth_token_hash,
+                            SessionModel.expires_at > datetime.now(UTC),
+                        )
+                    )
+                    session = result.scalar_one_or_none()
+                    if session is None:
+                        await ws.send_text(
+                            json.dumps({"type": "auth", "status": "error"})
+                        )
+                        continue
+                    result = await db.execute(
+                        select(User).where(User.id == session.user_id)
+                    )
+                    auth_user = result.scalar_one_or_none()  # type: ignore[assignment]
+                    if auth_user is None:
+                        await ws.send_text(
+                            json.dumps({"type": "auth", "status": "error"})
+                        )
+                        continue
+                auth_subject = auth_user.id
+                await registry.register(auth_subject, ws)
+                await ws.send_text(json.dumps({"type": "auth", "status": "ok"}))
+                continue
+
+            req_id = msg.get("id")
+            action = msg.get("type")
+            msg_data = msg.get("data", {})
+
+            if not action:
+                await ws.send_text(
+                    json.dumps(
+                        {
+                            "id": req_id,
+                            "type": action,
+                            "status": "error",
+                            "error": {"code": 400, "message": "Missing 'type' field"},
+                        }
+                    )
+                )
+                continue
+
+            try:
+                async with async_session_factory() as db:
+                    result = await ws_dispatcher.dispatch(
+                        action, msg_data, auth_user, db, token_hash=auth_token_hash,
+                    )
                     await ws.send_text(
                         json.dumps(
                             {
@@ -183,17 +194,6 @@ async def websocket_endpoint(ws: WebSocket):
                             "type": action,
                             "status": "error",
                             "error": {"code": e.code, "message": e.message},
-                        }
-                    )
-                )
-            except json.JSONDecodeError:
-                await ws.send_text(
-                    json.dumps(
-                        {
-                            "id": req_id,
-                            "type": action,
-                            "status": "error",
-                            "error": {"code": 400, "message": "Invalid JSON"},
                         }
                     )
                 )

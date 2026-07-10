@@ -20,6 +20,7 @@ from src.seeding.state import set_seeding_available
 from src.ws.dispatcher import WsDispatcher
 from src.ws.error import WsError
 from src.ws.handlers import register_all as register_ws_handlers
+from src.ws.handlers.auth import handle_logout
 
 ws_dispatcher = WsDispatcher()
 register_ws_handlers(ws_dispatcher)
@@ -173,9 +174,10 @@ async def websocket_endpoint(ws: WebSocket):
 
             try:
                 async with async_session_factory() as db:
-                    result = await ws_dispatcher.dispatch(
-                        action, msg_data, auth_user, db, token_hash=auth_token_hash,
-                    )
+                    if action == "auth:logout":
+                        result = await handle_logout(msg_data, auth_user, db, auth_token_hash)
+                    else:
+                        result = await ws_dispatcher.dispatch(action, msg_data, auth_user, db)
                     await ws.send_text(
                         json.dumps(
                             {

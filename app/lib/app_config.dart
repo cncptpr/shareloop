@@ -21,6 +21,7 @@ class AppConfig {
 
   static const accessTokenKey = '${storageNamespace}access_token';
   static const refreshTokenKey = '${storageNamespace}refresh_token';
+  static const userIdKey = '${storageNamespace}user_id';
   static const selectedLocationKey = '${storageNamespace}selected_location';
   static const storedLocationsKey = '${storageNamespace}stored_locations';
 

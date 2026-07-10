@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.password import hash_password, verify_password
 from src.auth.tokens import generate_token_pair, hash_token
 from src.db.models import Profile, Session, User
-from src.db.models import Session as SessionModel
 from src.dependencies import require_user
 from src.models.openapi import LoginResult, RegisterRequest
 from src.ws.error import WsError
@@ -16,7 +15,7 @@ REFRESH_TOKEN_LIFETIME = timedelta(days=30)
 
 
 async def handle_register(
-    data: dict, user: object | None, db: AsyncSession, **kwargs: object
+    data: dict, user: object | None, db: AsyncSession
 ):
     body = RegisterRequest(**data)
     result = await db.execute(select(User).where(User.email == body.email))
@@ -62,7 +61,7 @@ async def handle_register(
 
 
 async def handle_login(
-    data: dict, user: object | None, db: AsyncSession, **kwargs: object
+    data: dict, user: object | None, db: AsyncSession
 ):
     email = data.get("email", "")
     password = data.get("password", "")
@@ -98,7 +97,7 @@ async def handle_login(
 
 
 async def handle_refresh(
-    data: dict, user: object | None, db: AsyncSession, **kwargs: object
+    data: dict, user: object | None, db: AsyncSession
 ):
     refresh_token_value = data.get("refresh_token", "")
     refresh_hash = hash_token(refresh_token_value)
@@ -140,7 +139,7 @@ async def handle_refresh(
 
 
 async def handle_verify(
-    data: dict, user: object | None, db: AsyncSession, **kwargs: object
+    data: dict, user: object | None, db: AsyncSession
 ):
     auth_user = require_user(user)
     return {
@@ -152,15 +151,14 @@ async def handle_verify(
 
 
 async def handle_logout(
-    data: dict, user: object | None, db: AsyncSession, **kwargs: object
+    data: dict, user: object | None, db: AsyncSession, token_hash: str | None = None
 ):
     auth_user = require_user(user)
-    token_hash_value = kwargs.get("token_hash")
-    if token_hash_value:
+    if token_hash:
         result = await db.execute(
-            select(SessionModel).where(
-                SessionModel.token_hash == token_hash_value,
-                SessionModel.user_id == auth_user.id,
+            select(Session).where(
+                Session.token_hash == token_hash,
+                Session.user_id == auth_user.id,
             )
         )
         session = result.scalar_one_or_none()

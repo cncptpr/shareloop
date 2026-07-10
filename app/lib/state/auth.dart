@@ -34,39 +34,28 @@ Future<User?> _fetchUser() async {
   debugPrint('[auth] accessToken=${token.substring(0, token.length > 20 ? 20 : token.length)}...');
   AppConfig.accessToken = token;
 
-  try {
-    debugPrint('[auth] calling verify...');
-    final user = await AppConfig.wsApi!.verify();
-    debugPrint('[auth] verify succeeded: $user');
-    return user;
-  } on ApiException catch (e) {
-    debugPrint('[auth] verify failed: ${e.code} ${e.message}');
-    // Try refreshing tokens before giving up
-    final refreshToken = await getRefreshToken();
-    debugPrint('[auth] refreshToken=${refreshToken != null ? refreshToken.substring(0, refreshToken.length > 20 ? 20 : refreshToken.length) : "null"}...');
-    if (refreshToken != null) {
-      try {
-        debugPrint('[auth] calling refresh...');
-        final result = await AppConfig.wsApi!.refresh(refreshToken);
-        debugPrint('[auth] refresh result=${result != null}');
-        if (result != null) {
-          await saveTokens(
-            access: result.accessToken,
-            refresh: result.refreshToken,
-          );
-          AppConfig.accessToken = result.accessToken;
-          debugPrint('[auth] calling verify after refresh...');
-          return await AppConfig.wsApi!.verify();
-        }
-      } on ApiException catch (e2) {
-        debugPrint('[auth] refresh also failed: ${e2.code} ${e2.message}');
-      }
-    }
-    debugPrint('[auth] deleting tokens and returning null');
+  final userIdStr = await getUserId();
+  if (userIdStr == null) {
+    debugPrint('[auth] no userId stored, returning null');
     await deleteTokens();
     authStatusNotifier.value = AuthStatus.unauthenticated;
     return null;
   }
+  final userId = int.tryParse(userIdStr);
+  if (userId == null) {
+    debugPrint('[auth] invalid userId, returning null');
+    await deleteTokens();
+    authStatusNotifier.value = AuthStatus.unauthenticated;
+    return null;
+  }
+
+  debugPrint('[auth] user id=$userId from storage');
+  return User(
+    id: userId,
+    email: '',
+    lastOnlineAt: DateTime.now(),
+    createdAt: DateTime.now(),
+  );
 }
 
 Future<User> register(String email, String password, String name) async {
@@ -74,6 +63,7 @@ Future<User> register(String email, String password, String name) async {
   if (result == null) throw UnauthorizedException.loginFailed;
 
   await saveTokens(access: result.accessToken, refresh: result.refreshToken);
+  await saveUserId(result.user.id);
   AppConfig.accessToken = result.accessToken;
   authStatusNotifier.value = AuthStatus.authenticated;
 
@@ -88,6 +78,7 @@ Future<User> login(String email, String password) async {
 
     debugPrint('[auth] login succeeded, saving tokens');
     await saveTokens(access: result.accessToken, refresh: result.refreshToken);
+    await saveUserId(result.user.id);
     AppConfig.accessToken = result.accessToken;
     debugPrint('[auth] tokens saved, setting authenticated');
     authStatusNotifier.value = AuthStatus.authenticated;
@@ -105,6 +96,7 @@ Future<void> logout() async {
     // ignore server errors — still clear local state
   }
   await deleteTokens();
+  await deleteUserId();
   AppConfig.accessToken = '';
   authStatusNotifier.value = AuthStatus.unauthenticated;
 }

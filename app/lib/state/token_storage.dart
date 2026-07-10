@@ -72,6 +72,33 @@ Future<void> saveTokens({
   debugPrint('[storage] saveTokens done');
 }
 
+Future<String?> getUserId() async {
+  if (kIsWeb) {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(AppConfig.userIdKey);
+  }
+  return _secureStorage.read(key: AppConfig.userIdKey);
+}
+
+Future<void> saveUserId(int id) async {
+  final val = id.toString();
+  if (kIsWeb) {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(AppConfig.userIdKey, val);
+  } else {
+    await _secureStorage.write(key: AppConfig.userIdKey, value: val);
+  }
+}
+
+Future<void> deleteUserId() async {
+  if (kIsWeb) {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(AppConfig.userIdKey);
+  } else {
+    await _secureStorage.delete(key: AppConfig.userIdKey);
+  }
+}
+
 Future<void> deleteTokens() async {
   debugPrint('[storage] deleteTokens');
   if (kIsWeb) {

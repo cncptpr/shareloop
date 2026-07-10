@@ -6,18 +6,20 @@ import 'package:openapi/api.dart' show ApiException;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../app_config.dart';
 import '../services/notification_service.dart';
-import 'auth.dart';
-import 'renting.dart';
+import 'subscription_manager.dart';
 import 'ws_api_client.dart';
 
 final webSocketProvider = Provider<WebSocketService>((ref) {
-  final service = WebSocketService(ref);
+  final service = WebSocketService();
   ref.onDispose(() => service.dispose());
   return service;
 });
 
+final subscriptionManagerProvider = Provider<SubscriptionManager>((ref) {
+  return ref.watch(webSocketProvider).subManager;
+});
+
 class WebSocketService {
-  final Ref _ref;
   WebSocketChannel? _channel;
   StreamSubscription? _subscription;
   Timer? _reconnectTimer;
@@ -26,26 +28,25 @@ class WebSocketService {
   final Map<String, Completer<Object?>> _pending = {};
   final Set<String> _pendingKeys = {};
   int _reqCounter = 0;
-  // ignore: unused_field
   bool _authenticated = false;
   late final WsApiClient api;
+  late final SubscriptionManager subManager;
 
   int? currentChatRequestId;
 
-  WebSocketService(this._ref) {
+  WebSocketService() {
+    subManager = SubscriptionManager(this);
     api = WsApiClient((action, data) => request(action, data));
     AppConfig.wsApi = api;
-    _setupAuthListener();
     _connect();
   }
 
-  void _setupAuthListener() {
-    _ref.listen(authProvider, (previous, next) {
-      final user = next.value;
-      if (user != null) {
-        _sendAuth();
-      }
-    });
+  void sendAuth() {
+    if (_channel == null) return;
+    final token = AppConfig.accessToken;
+    if (token.isEmpty) return;
+    debugPrint('[ws] Sending auth');
+    _channel?.sink.add(jsonEncode({'type': 'auth', 'token': token}));
   }
 
   String get _wsBaseUrl {
@@ -79,15 +80,17 @@ class WebSocketService {
         onError: (e) {
           debugPrint('[ws] stream error: $e');
           _rejectAllPending();
+          subManager.rejectAll(WsConnectionException('WebSocket disconnected'));
           _scheduleReconnect();
         },
         onDone: () {
           debugPrint('[ws] stream closed');
           _rejectAllPending();
+          subManager.rejectAll(WsConnectionException('WebSocket disconnected'));
           _scheduleReconnect();
         },
       );
-      Future.delayed(const Duration(milliseconds: 100), _sendAuthIfToken);
+      _sendAuthIfToken();
     } catch (e) {
       debugPrint('[ws] connect error: $e');
       _scheduleReconnect();
@@ -95,18 +98,10 @@ class WebSocketService {
   }
 
   void _sendAuthIfToken() {
-    final token = AppConfig.accessToken as String?;
-    if (token != null && token.isNotEmpty) {
-      _sendAuth();
+    final token = AppConfig.accessToken;
+    if (token.isNotEmpty) {
+      sendAuth();
     }
-  }
-
-  void _sendAuth() {
-    if (_channel == null) return;
-    final token = AppConfig.accessToken as String?;
-    if (token == null || token.isEmpty) return;
-    debugPrint('[ws] Sending auth');
-    _channel?.sink.add(jsonEncode({'type': 'auth', 'token': token}));
   }
 
   Future<dynamic> request(
@@ -150,23 +145,31 @@ class WebSocketService {
       if (msg['type'] == 'auth') {
         debugPrint('[ws] Auth response: ${msg['status']}');
         _authenticated = msg['status'] == 'ok';
+        if (_authenticated) {
+          debugPrint('[ws] Authenticated, resubscribing topics');
+          subManager.resubscribeAll();
+        }
         return;
       }
 
-      // Push event (no id) — invalidate providers
-      if (!msg.containsKey('id') || msg['id'] == null) {
-        final type = msg['type'] as String?;
-        final requestId = msg['rent_request_id'] as int?;
-        if (type == null || requestId == null) return;
+      // Update push (no id) — route to subscription manager
+      final hasId = msg.containsKey('id') && msg['id'] != null;
+      if (!hasId && msg['type'] == 'update') {
+        final topic = msg['topic'] as String?;
+        final topicId = msg['topic_id'] as int?;
+        if (topic == null) return;
 
-        debugPrint('[ws] Push event: $type for request $requestId');
-        _ref.invalidate(rentRequestProvider(requestId));
-        _ref.invalidate(myRentRequestsProvider);
+        debugPrint('[ws] Update: $topic topic_id=$topicId');
 
-        final currentChatId = currentChatRequestId;
-        if (requestId != currentChatId) {
-          _showNotification(type);
+        // Show notification for rent-request updates on unwatched chat
+        if (topic == 'rent-requests' && topicId != null) {
+          final currentChatId = currentChatRequestId;
+          if (topicId != currentChatId) {
+            _showNotification();
+          }
         }
+
+        subManager.handleUpdate(topic, topicId, msg['data']);
         return;
       }
 
@@ -232,19 +235,10 @@ class WebSocketService {
     _disconnect();
   }
 
-  String _notificationBody(String type) {
-    if (type.startsWith('message')) return 'Neue Nachricht';
-    if (type.startsWith('offer.created')) return 'Neues Angebot';
-    if (type.startsWith('offer.accepted')) return 'Angebot akzeptiert';
-    if (type.startsWith('borrow')) return 'Ausleihe bestätigt';
-    if (type.startsWith('return')) return 'Rückgabe bestätigt';
-    return 'Neues Ereignis in einer Anfrage';
-  }
-
-  void _showNotification(String type) {
+  void _showNotification() {
     NotificationService().showMessageNotification(
       title: 'Neue Aktivität',
-      body: _notificationBody(type),
+      body: 'Neues Ereignis in einer Anfrage',
     );
   }
 }

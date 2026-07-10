@@ -1,24 +1,16 @@
 import 'package:openapi/api.dart';
 import '../app_config.dart';
 
-Future<UserRating?> submitUserRating({
+Future<void> submitUserRating({
   required int requestId,
   required SubmitUserRatingRequest userRating,
 }) async {
-  try {
-    return await AppConfig.wsApi!.submitUserRating(requestId, userRating);
-  } catch (_) {
-    return null;
-  }
+  await AppConfig.wsApi!.submitUserRating(requestId, userRating);
 }
 
-Future<ItemRating?> submitItemRating({
+Future<void> submitItemRating({
   required int requestId,
   required SubmitItemRatingRequest itemRating,
 }) async {
-  try {
-    return await AppConfig.wsApi!.submitItemRating(requestId, itemRating);
-  } catch (_) {
-    return null;
-  }
+  await AppConfig.wsApi!.submitItemRating(requestId, itemRating);
 }

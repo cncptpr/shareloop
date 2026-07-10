@@ -101,11 +101,10 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
 
     _creatingRequest = true;
     try {
-      final request = await createRentRequest(widget.itemId!);
-      if (request != null && context.mounted) {
-        setState(() => _requestId = request.id);
-        _webSocketService.currentChatRequestId = request.id;
-        ref.invalidate(rentRequestProvider(request.id));
+      final requestId = await createRentRequest(widget.itemId!);
+      if (requestId != null && context.mounted) {
+        setState(() => _requestId = requestId);
+        _webSocketService.currentChatRequestId = requestId;
         ref.invalidate(myRentRequestsProvider);
       }
     } finally {
@@ -125,7 +124,6 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
     _messageController.clear();
     await sendMessage(_requestId!, text);
     if (!context.mounted) return;
-    ref.invalidate(rentRequestProvider(_requestId!));
     _scrollToBottom();
   }
 
@@ -164,7 +162,6 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
     if (dates == null) return;
     await createOffer(_requestId!, dates.start, dates.end);
     if (!context.mounted) return;
-    ref.invalidate(rentRequestProvider(_requestId!));
     ref.invalidate(myRentRequestsProvider);
     _scrollToBottom();
   }
@@ -208,7 +205,6 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
 
     await acceptOffer(offerId);
     if (!context.mounted) return;
-    ref.invalidate(rentRequestProvider(_requestId!));
     ref.invalidate(myRentRequestsProvider);
   }
 
@@ -285,7 +281,6 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
 
     await confirmBorrow(_requestId!);
     if (!context.mounted) return;
-    ref.invalidate(rentRequestProvider(_requestId!));
     ref.invalidate(myRentRequestsProvider);
   }
 
@@ -363,7 +358,6 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
 
     await confirmReturn(_requestId!);
     if (!context.mounted) return;
-    ref.invalidate(rentRequestProvider(_requestId!));
     ref.invalidate(myRentRequestsProvider);
   }
 
@@ -384,7 +378,7 @@ class _RentRequestChatScreenState extends ConsumerState<RentRequestChatScreen> {
       final prevId = prev?.asData?.value?.id;
       final nextId = next.asData?.value?.id;
       if (prevId != null && prevId != nextId && _requestId != null && context.mounted) {
-        ref.invalidate(rentRequestProvider(_requestId!));
+        // User changed — the subscription will reconnect automatically
       }
     });
 

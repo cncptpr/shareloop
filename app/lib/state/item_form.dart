@@ -40,6 +40,8 @@ class ItemFormState {
   final List<ItemImage> images;
   final List<UuidValue> deletedServerImages;
   final SelectedLocation? selectedLocation;
+  final bool isLoading;
+  final String? loadError;
 
   const ItemFormState({
     this.title = '',
@@ -49,6 +51,8 @@ class ItemFormState {
     this.images = const [],
     this.deletedServerImages = const [],
     this.selectedLocation,
+    this.isLoading = false,
+    this.loadError,
   });
 
   ItemFormState copyWith({
@@ -59,6 +63,8 @@ class ItemFormState {
     List<ItemImage>? images,
     List<UuidValue>? deletedServerImages,
     SelectedLocation? selectedLocation,
+    bool? isLoading,
+    String? loadError,
   }) {
     return ItemFormState(
       title: title ?? this.title,
@@ -68,6 +74,8 @@ class ItemFormState {
       images: images ?? this.images,
       deletedServerImages: deletedServerImages ?? this.deletedServerImages,
       selectedLocation: selectedLocation ?? this.selectedLocation,
+      isLoading: isLoading ?? this.isLoading,
+      loadError: loadError,
     );
   }
 }
@@ -124,11 +132,11 @@ class EditItemFormNotifier extends ItemFormNotifier {
 
   @override
   ItemFormState build() {
-    _loadFromServer();
-    return const ItemFormState();
+    Future.microtask(loadFromServer);
+    return const ItemFormState(isLoading: true);
   }
 
-  Future<void> _loadFromServer() async {
+  Future<void> loadFromServer() async {
     try {
       final item = await AppConfig.wsApi!.getItemEdit(itemId);
       if (item == null) return;
@@ -159,13 +167,16 @@ class EditItemFormNotifier extends ItemFormNotifier {
             .toList(),
         selectedLocation: location,
       );
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[editItemForm] Failed to load item $itemId: $e');
+      state = state.copyWith(isLoading: false, loadError: e.toString());
+    }
   }
 
   @override
   void reset() {
     super.reset();
-    _loadFromServer();
+    loadFromServer();
   }
 }
 
@@ -178,7 +189,7 @@ Future<int?> createItem(CreateItemRequest request) async {
   debugPrint('[createItem] Sending request: ${request.toJson()}');
   final result = await AppConfig.wsApi!.createItem(request);
   debugPrint('[createItem] Response: $result');
-  return result?.id;
+  return result;
 }
 
 Future<String> uploadImage(int itemId, XFile file, int sortOrder) async {
@@ -194,17 +205,16 @@ Future<String> uploadImage(int itemId, XFile file, int sortOrder) async {
   );
   final result = await AppConfig.wsApi!.uploadItemImage(itemId, request);
   debugPrint('[uploadImage] Response: $result');
-  return result!.uuid;
+  return result!;
 }
 
-Future<CreateItemResponse?> updateItem(
+Future<void> updateItem(
   int itemId,
   UpdateItemRequest request,
 ) async {
   debugPrint('[updateItem] Sending request: ${request.toJson()}');
-  final result = await AppConfig.wsApi!.updateItem(itemId, request);
-  debugPrint('[updateItem] Response: $result');
-  return result;
+  await AppConfig.wsApi!.updateItem(itemId, request);
+  debugPrint('[updateItem] Done');
 }
 
 Future<void> editItemImages(int itemId, EditItemImagesRequest request) async {

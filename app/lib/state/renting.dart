@@ -1,8 +1,9 @@
-// See docs/rent-request-chat-flow.md — state machine, providers, and invalidation rules.
+// See docs/rent-request-chat-flow.md — state machine, providers, and subscriptions.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 import '../app_config.dart';
 import 'auth.dart';
+import 'websocket.dart';
 
 final myRentRequestsProvider =
     FutureProvider<List<RentRequestOverview>>((ref) async {
@@ -12,17 +13,15 @@ final myRentRequestsProvider =
 });
 
 final rentRequestProvider =
-    FutureProvider.autoDispose.family<RentRequestDetail?, int>(
-  (ref, requestId) async {
-    try {
-      return await AppConfig.wsApi!.getRentRequest(requestId);
-    } catch (_) {
-      return null;
-    }
+    StreamProvider.autoDispose.family<RentRequestDetail?, int>(
+  (ref, requestId) {
+    final sub = ref.watch(subscriptionManagerProvider);
+    ref.onDispose(() => sub.unsubscribe('rent-requests', requestId));
+    return sub.subscribe('rent-requests', requestId, RentRequestDetail.fromJson);
   },
 );
 
-Future<RentRequestDetail?> createRentRequest(int itemId) async {
+Future<int?> createRentRequest(int itemId) async {
   try {
     return await AppConfig.wsApi!.createRentRequest(itemId);
   } catch (_) {
@@ -30,55 +29,33 @@ Future<RentRequestDetail?> createRentRequest(int itemId) async {
   }
 }
 
-Future<Message?> sendMessage(int requestId, String content) async {
-  try {
-    return await AppConfig.wsApi!.sendMessage(
-      requestId,
-      SendMessageRequest(content: content),
-    );
-  } catch (_) {
-    return null;
-  }
+Future<void> sendMessage(int requestId, String content) async {
+  await AppConfig.wsApi!.sendMessage(
+    requestId,
+    SendMessageRequest(content: content),
+  );
 }
 
-Future<RentOffer?> createOffer(
+Future<void> createOffer(
     int requestId, DateTime startDate, DateTime endDate) async {
-  try {
-    return await AppConfig.wsApi!.createOffer(
-      requestId,
-      CreateOfferRequest(startDate: startDate, endDate: endDate),
-    );
-  } catch (_) {
-    return null;
-  }
+  await AppConfig.wsApi!.createOffer(
+    requestId,
+    CreateOfferRequest(startDate: startDate, endDate: endDate),
+  );
 }
 
-Future<RentOffer?> acceptOffer(int offerId) async {
-  try {
-    return await AppConfig.wsApi!.acceptOffer(offerId);
-  } catch (_) {
-    return null;
-  }
+Future<void> acceptOffer(int offerId) async {
+  await AppConfig.wsApi!.acceptOffer(offerId);
 }
 
-Future<RentRequestDetail?> confirmBorrow(int requestId) async {
-  try {
-    return await AppConfig.wsApi!.confirmBorrow(requestId);
-  } catch (_) {
-    return null;
-  }
+Future<void> confirmBorrow(int requestId) async {
+  await AppConfig.wsApi!.confirmBorrow(requestId);
 }
 
-Future<RentRequestDetail?> confirmReturn(int requestId) async {
-  try {
-    return await AppConfig.wsApi!.confirmReturn(requestId);
-  } catch (_) {
-    return null;
-  }
+Future<void> confirmReturn(int requestId) async {
+  await AppConfig.wsApi!.confirmReturn(requestId);
 }
 
 Future<void> markRentRequestRead(int requestId) async {
-  try {
-    await AppConfig.wsApi!.markRentRequestRead(requestId);
-  } catch (_) {}
+  await AppConfig.wsApi!.markRentRequestRead(requestId);
 }

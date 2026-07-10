@@ -83,11 +83,7 @@ class ItemScreen extends ConsumerWidget {
             IconButton(
               icon: const Icon(Icons.edit),
               onPressed: () async {
-                final result =
-                    await EditItemScreen.push(context, asyncItem.value!.id);
-                if (result == true) {
-                  ref.invalidate(itemDetailProvider(itemId));
-                }
+                await EditItemScreen.push(context, asyncItem.value!.id);
               },
             ),
           ],
@@ -436,7 +432,7 @@ class _ItemRatingsSection extends StatelessWidget {
               ),
             ),
             if (item.itemRatingCount > 0) ...[
-              Icon(Icons.star, size: 20, color: starColor),
+              const Icon(Icons.star, size: 20, color: starColor),
               const SizedBox(width: 4),
               Text(
                 '${item.score.toStringAsFixed(1)} (${item.itemRatingCount})',

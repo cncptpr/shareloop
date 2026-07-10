@@ -2,7 +2,9 @@ import asyncio
 import json
 import logging
 import os
+import uuid
 from datetime import UTC
+from typing import Any
 
 from alembic.config import Config
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -21,12 +23,18 @@ from src.ws.dispatcher import WsDispatcher
 from src.ws.error import WsError
 from src.ws.handlers import register_all as register_ws_handlers
 from src.ws.handlers.auth import handle_logout
+from src.ws.subscriptions import (
+    ACTION_BROADCAST,
+    TOPIC_FETCH,
+    sub_registry,
+)
 
 ws_dispatcher = WsDispatcher()
 register_ws_handlers(ws_dispatcher)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("shareloop")
+
 
 def _check_uploads_writable():
     probe = os.path.join(settings.uploads_dir, ".write_probe")
@@ -88,9 +96,90 @@ async def run_alembic_migrations():
     await loop.run_in_executor(None, command.upgrade, alembic_cfg, "head")
 
 
+def _build_response(req_id: str | None, action: str, status: str, data: Any = None, error: dict | None = None, topic: str | None = None, topic_id: int | None = None) -> str:
+    msg: dict = {"id": req_id, "type": action, "status": status}
+    if topic is not None:
+        msg["topic"] = topic
+    if topic_id is not None:
+        msg["topic_id"] = topic_id
+    if status == "ok":
+        msg["data"] = data
+    else:
+        msg["error"] = error
+    return json.dumps(msg)
+
+
+async def _handle_sub(ws: WebSocket, conn_id: str, req_id: str | None, msg: dict, auth_user: User | None):
+    topic = msg.get("topic")
+    topic_id = msg.get("topic_id")
+
+    if not topic:
+        await ws.send_text(_build_response(req_id, "sub", "error", error={"code": 400, "message": "Missing 'topic'"}))
+        return
+
+    handler_info = TOPIC_FETCH.get(topic)
+    if handler_info is None:
+        await ws.send_text(_build_response(req_id, "sub", "error", error={"code": 400, "message": f"Unknown topic: {topic}"}))
+        return
+
+    handler_name, params_fn = handler_info
+    params = params_fn(topic_id)
+
+    async with async_session_factory() as db:
+        try:
+            data = await ws_dispatcher.dispatch(handler_name, params, auth_user, db)
+        except WsError as e:
+            await ws.send_text(_build_response(req_id, "sub", "error", error={"code": e.code, "message": e.message}, topic=topic, topic_id=topic_id))
+            return
+
+    await sub_registry.subscribe(conn_id, topic, topic_id)
+    logger.info("Subscribed conn=%s topic=%s topic_id=%s", conn_id, topic, topic_id)
+    await ws.send_text(_build_response(req_id, "sub", "ok", data=data, topic=topic, topic_id=topic_id))
+
+
+async def _handle_unsub(ws: WebSocket, conn_id: str, req_id: str | None, msg: dict):
+    topic = msg.get("topic")
+    topic_id = msg.get("topic_id")
+
+    if not topic:
+        await ws.send_text(_build_response(req_id, "unsub", "error", error={"code": 400, "message": "Missing 'topic'"}))
+        return
+
+    await sub_registry.unsubscribe(conn_id, topic, topic_id)
+    logger.info("Unsubscribed conn=%s topic=%s topic_id=%s", conn_id, topic, topic_id)
+    await ws.send_text(_build_response(req_id, "unsub", "ok", topic=topic, topic_id=topic_id))
+
+
+async def _broadcast_after_dispatch(action: str, msg_data: dict, result: Any, auth_user: User | None):
+    topic_fn = ACTION_BROADCAST.get(action)
+    if topic_fn is None:
+        return
+
+    targets = topic_fn(msg_data, result)
+    for target_topic, target_topic_id in targets:
+        fetch_info = TOPIC_FETCH.get(target_topic)
+        if fetch_info is None:
+            continue
+
+        handler_name, params_fn = fetch_info
+        params = params_fn(target_topic_id)
+
+        async with async_session_factory() as db:
+            try:
+                full_state = await ws_dispatcher.dispatch(handler_name, params, auth_user, db)
+            except WsError:
+                logger.warning("Broadcast re-fetch failed for %s (topic_id=%s) – sending null", target_topic, target_topic_id)
+                full_state = None
+
+        await sub_registry.broadcast(target_topic, target_topic_id, full_state)
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
+    conn_id = str(uuid.uuid4())
+    await sub_registry.register_connection(conn_id, ws)
+
     auth_user: User | None = None
     auth_subject: int | None = None
     auth_token_hash: str | None = None
@@ -144,7 +233,7 @@ async def websocket_endpoint(ws: WebSocket):
                     result = await db.execute(
                         select(User).where(User.id == session.user_id)
                     )
-                    auth_user = result.scalar_one_or_none()  # type: ignore[assignment]
+                    auth_user = result.scalar_one_or_none()
                     if auth_user is None:
                         await ws.send_text(
                             json.dumps({"type": "auth", "status": "error"})
@@ -152,7 +241,9 @@ async def websocket_endpoint(ws: WebSocket):
                         continue
                 auth_subject = auth_user.id
                 await registry.register(auth_subject, ws)
+                await sub_registry.authenticate(conn_id, auth_subject)
                 await ws.send_text(json.dumps({"type": "auth", "status": "ok"}))
+                logger.info("Authenticated conn=%s as user=%d", conn_id, auth_subject)
                 continue
 
             req_id = msg.get("id")
@@ -172,6 +263,16 @@ async def websocket_endpoint(ws: WebSocket):
                 )
                 continue
 
+            # Subscription management
+            if action == "sub":
+                await _handle_sub(ws, conn_id, req_id, msg_data, auth_user)
+                continue
+
+            if action == "unsub":
+                await _handle_unsub(ws, conn_id, req_id, msg_data)
+                continue
+
+            # Regular action dispatch
             try:
                 async with async_session_factory() as db:
                     if action == "auth:logout":
@@ -188,6 +289,10 @@ async def websocket_endpoint(ws: WebSocket):
                             }
                         )
                     )
+
+                # Broadcast to subscribers after mutation
+                await _broadcast_after_dispatch(action, msg_data, result, auth_user)
+
             except WsError as e:
                 await ws.send_text(
                     json.dumps(
@@ -214,5 +319,7 @@ async def websocket_endpoint(ws: WebSocket):
     except WebSocketDisconnect:
         pass
     finally:
+        await sub_registry.unregister_connection(conn_id)
         if auth_subject is not None:
             await registry.unregister(auth_subject, ws)
+        logger.info("Connection closed: %s", conn_id)

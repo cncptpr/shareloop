@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shareloop/app_config.dart';
 import 'package:shareloop/router.dart';
 import 'package:shareloop/services/notification_service.dart';
+import 'package:shareloop/state/auth.dart';
 import 'package:shareloop/state/seeding.dart';
 import 'package:shareloop/state/websocket.dart';
 import 'package:shareloop/theme/app_theme.dart';
@@ -37,7 +38,12 @@ class _MyAppState extends ConsumerState<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(webSocketProvider);
+    final ws = ref.watch(webSocketProvider);
+    ref.listen(authProvider, (previous, next) {
+      if (next.hasValue && next.value != null) {
+        ws.sendAuth();
+      }
+    });
     return MaterialApp.router(
       scaffoldMessengerKey: scaffoldMessengerKey,
       title: _title,

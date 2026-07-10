@@ -89,7 +89,7 @@ class ItemWidget extends ConsumerWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Icon(Icons.star, size: 14, color: starColor),
+                      const Icon(Icons.star, size: 14, color: starColor),
                       const SizedBox(width: 2),
                       Text(item.score.toStringAsFixed(1), style: tt.labelSmall),
                       const SizedBox(width: 16),

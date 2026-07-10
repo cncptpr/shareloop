@@ -158,11 +158,10 @@ class _CreateItemScreenState extends ConsumerState<CreateItemScreen>
       );
 
       debugPrint('[createItem] Creating item...');
-      final result = await AppConfig.wsApi!.createItem(request);
-      debugPrint('[createItem] Response: $result');
+      final itemId = await AppConfig.wsApi!.createItem(request);
+      debugPrint('[createItem] Response: $itemId');
 
-      if (result != null && mounted) {
-        final itemId = result.id;
+      if (itemId != null && mounted) {
 
         final state = ref.read(createItemFormProvider);
         if (state.images.whereType<LocalItemImage>().isNotEmpty) {
@@ -199,7 +198,7 @@ class _CreateItemScreenState extends ConsumerState<CreateItemScreen>
             MaterialPageRoute(builder: (_) => ItemScreen(itemId: itemId)),
           );
         }
-      } else if (result == null && mounted) {
+      } else if (itemId == null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Fehler: Keine Antwort vom Server.')),
         );

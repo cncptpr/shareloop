@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
-import 'package:shareloop/app_config.dart';
+import 'websocket.dart';
 
-final itemDetailProvider = FutureProvider.autoDispose.family<ItemDetail, int>((ref, itemId) async {
-  final result = await AppConfig.wsApi!.getItem(itemId);
-  if (result == null) throw Exception('Item not found');
-  return result;
+final itemDetailProvider = StreamProvider.autoDispose.family<ItemDetail, int>((ref, itemId) {
+  final sub = ref.watch(subscriptionManagerProvider);
+  ref.onDispose(() => sub.unsubscribe('items', itemId));
+  return sub.subscribe('items', itemId, ItemDetail.fromJson).map((x) => x!);
 });

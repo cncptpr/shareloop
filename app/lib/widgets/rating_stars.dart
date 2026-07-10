@@ -35,7 +35,7 @@ class RatingMetric extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text('$label: '),
-        Icon(Icons.star, size: 16, color: starColor),
+        const Icon(Icons.star, size: 16, color: starColor),
         const SizedBox(width: 2),
         Text('$value'),
       ],

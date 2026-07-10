@@ -205,14 +205,40 @@ class _EditItemScreenState extends ConsumerState<EditItemScreen>
     debugPrint('[editItem] Update done');
 
     ref.invalidate(featuredItemsProvider);
+    ref.read(editItemFormProvider(widget.itemId).notifier).reset();
     if (mounted) {
       Navigator.pop(context, true);
     }
   }
 
+  void _showLoadError(String message) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Fehler beim Laden: $message'),
+        action: SnackBarAction(
+          label: 'Wiederholen',
+          onPressed: () {
+            ref
+                .read(editItemFormProvider(widget.itemId).notifier)
+                .loadFromServer();
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    ref.listen(editItemFormProvider(widget.itemId), _onFormStateChange);
+    ref.listen<ItemFormState>(
+      editItemFormProvider(widget.itemId),
+      (prev, next) {
+        _onFormStateChange(prev, next);
+        if (next.loadError != null && prev?.loadError != next.loadError) {
+          _showLoadError(next.loadError!);
+        }
+      },
+    );
     final provider = editItemFormProvider(widget.itemId);
     final formState = ref.watch(provider);
     final label = locationLabel();

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
-import 'package:shareloop/state/item_detail.dart';
 import 'package:shareloop/state/profile.dart';
 import 'package:shareloop/theme/app_theme.dart';
 import 'package:shareloop/state/ratings.dart';
@@ -109,29 +108,31 @@ Future<void> showUserRatingDialog(
   final userComment = userCommentController.text.trim();
   userCommentController.dispose();
 
-  final rating = await submitUserRating(
-    requestId: requestId,
-    userRating: SubmitUserRatingRequest(
-      friendliness: friendliness!,
-      punctuality: punctuality!,
-      reliability: reliability!,
-      communication: isOwner ? null : roleSpecific!,
-      carefulHandling: isOwner ? roleSpecific! : null,
-      comment: userComment.isEmpty ? null : userComment,
-    ),
-  );
-  if (!context.mounted) return;
-  if (rating == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Bewertung konnte nicht gespeichert werden.'),
+  try {
+    await submitUserRating(
+      requestId: requestId,
+      userRating: SubmitUserRatingRequest(
+        friendliness: friendliness!,
+        punctuality: punctuality!,
+        reliability: reliability!,
+        communication: isOwner ? null : roleSpecific!,
+        carefulHandling: isOwner ? roleSpecific! : null,
+        comment: userComment.isEmpty ? null : userComment,
       ),
     );
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bewertung konnte nicht gespeichert werden.'),
+        ),
+      );
+    }
     return;
   }
+  if (!context.mounted) return;
 
   final revieweeId = isOwner ? request.requester.id : request.ownerId;
-  ref.invalidate(rentRequestProvider(requestId));
   ref.invalidate(myRentRequestsProvider);
   ref.invalidate(userRatingsProvider(revieweeId));
   ref.invalidate(userProfileProvider(revieweeId));
@@ -216,27 +217,28 @@ Future<void> showItemRatingDialog(
 
   final comment = commentController.text.trim();
   commentController.dispose();
-  final rating = await submitItemRating(
-    requestId: requestId,
-    itemRating: SubmitItemRatingRequest(
-      condition: condition!,
-      cleanliness: cleanliness!,
-      comment: comment.isEmpty ? null : comment,
-    ),
-  );
-  if (!context.mounted) return;
-  if (rating == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Gegenstandsbewertung konnte nicht gespeichert werden.'),
+  try {
+    await submitItemRating(
+      requestId: requestId,
+      itemRating: SubmitItemRatingRequest(
+        condition: condition!,
+        cleanliness: cleanliness!,
+        comment: comment.isEmpty ? null : comment,
       ),
     );
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gegenstandsbewertung konnte nicht gespeichert werden.'),
+        ),
+      );
+    }
     return;
   }
+  if (!context.mounted) return;
 
-  ref.invalidate(rentRequestProvider(requestId));
   ref.invalidate(myRentRequestsProvider);
-  ref.invalidate(itemDetailProvider(request.itemId));
   ref.invalidate(userProfileProvider(request.ownerId));
   ref.invalidate(userItemsProvider(request.ownerId));
 }

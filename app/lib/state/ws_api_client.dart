@@ -20,10 +20,10 @@ class WsApiClient {
     return _parseList(result, ItemOverview.fromJson);
   }
 
-  Future<CreateItemResponse?> createItem(CreateItemRequest request) async {
+  Future<int?> createItem(CreateItemRequest request) async {
     final result = await _send('items:create', request.toJson());
     if (result == null) return null;
-    return CreateItemResponse.fromJson(result as Map<String, dynamic>);
+    return (result as Map<String, dynamic>)['id'] as int?;
   }
 
   Future<ItemDetail?> getItem(int itemId) async {
@@ -32,13 +32,11 @@ class WsApiClient {
     return ItemDetail.fromJson(result as Map<String, dynamic>);
   }
 
-  Future<CreateItemResponse?> updateItem(int itemId, UpdateItemRequest request) async {
-    final result = await _send('items:update', {
+  Future<void> updateItem(int itemId, UpdateItemRequest request) async {
+    await _send('items:update', {
       'item_id': itemId,
       ...request.toJson(),
     });
-    if (result == null) return null;
-    return CreateItemResponse.fromJson(result as Map<String, dynamic>);
   }
 
   Future<void> deleteItem(int itemId) async {
@@ -56,13 +54,13 @@ class WsApiClient {
     return ItemEditDetail.fromJson(result as Map<String, dynamic>);
   }
 
-  Future<UploadItemImageResponse?> uploadItemImage(int itemId, UploadItemImageRequest request) async {
+  Future<String?> uploadItemImage(int itemId, UploadItemImageRequest request) async {
     final result = await _send('items:images:upload', {
       'item_id': itemId,
       ...request.toJson(),
     });
     if (result == null) return null;
-    return UploadItemImageResponse.fromJson(result as Map<String, dynamic>);
+    return (result as Map<String, dynamic>)['uuid'] as String?;
   }
 
   Future<void> editItemImages(int itemId, EditItemImagesRequest request) async {
@@ -72,10 +70,10 @@ class WsApiClient {
     });
   }
 
-  Future<RentRequestDetail?> createRentRequest(int itemId) async {
+  Future<int?> createRentRequest(int itemId) async {
     final result = await _send('rent-requests:create', {'item_id': itemId});
     if (result == null) return null;
-    return RentRequestDetail.fromJson(result as Map<String, dynamic>);
+    return (result as Map<String, dynamic>)['id'] as int?;
   }
 
   Future<List<RentRequestOverview>> getRentRequests() async {
@@ -93,58 +91,44 @@ class WsApiClient {
     await _send('rent-requests:mark-read', {'request_id': requestId});
   }
 
-  Future<Message?> sendMessage(int requestId, SendMessageRequest request) async {
-    final result = await _send('rent-requests:messages:send', {
+  Future<void> sendMessage(int requestId, SendMessageRequest request) async {
+    await _send('rent-requests:messages:send', {
       'request_id': requestId,
       ...request.toJson(),
     });
-    if (result == null) return null;
-    return Message.fromJson(result as Map<String, dynamic>);
   }
 
-  Future<RentOffer?> createOffer(int requestId, CreateOfferRequest request) async {
-    final result = await _send('rent-requests:offers:create', {
+  Future<void> createOffer(int requestId, CreateOfferRequest request) async {
+    await _send('rent-requests:offers:create', {
       'request_id': requestId,
       ...request.toJson(),
     });
-    if (result == null) return null;
-    return RentOffer.fromJson(result as Map<String, dynamic>);
   }
 
-  Future<RentOffer?> acceptOffer(int offerId) async {
-    final result = await _send('offers:accept', {'offer_id': offerId});
-    if (result == null) return null;
-    return RentOffer.fromJson(result as Map<String, dynamic>);
+  Future<void> acceptOffer(int offerId) async {
+    await _send('offers:accept', {'offer_id': offerId});
   }
 
-  Future<RentRequestDetail?> confirmBorrow(int requestId) async {
-    final result = await _send('rent-requests:confirm-borrow', {'request_id': requestId});
-    if (result == null) return null;
-    return RentRequestDetail.fromJson(result as Map<String, dynamic>);
+  Future<void> confirmBorrow(int requestId) async {
+    await _send('rent-requests:confirm-borrow', {'request_id': requestId});
   }
 
-  Future<RentRequestDetail?> confirmReturn(int requestId) async {
-    final result = await _send('rent-requests:confirm-return', {'request_id': requestId});
-    if (result == null) return null;
-    return RentRequestDetail.fromJson(result as Map<String, dynamic>);
+  Future<void> confirmReturn(int requestId) async {
+    await _send('rent-requests:confirm-return', {'request_id': requestId});
   }
 
-  Future<UserRating?> submitUserRating(int requestId, SubmitUserRatingRequest request) async {
-    final result = await _send('ratings:user:submit', {
+  Future<void> submitUserRating(int requestId, SubmitUserRatingRequest request) async {
+    await _send('ratings:user:submit', {
       'request_id': requestId,
       ...request.toJson(),
     });
-    if (result == null) return null;
-    return UserRating.fromJson(result as Map<String, dynamic>);
   }
 
-  Future<ItemRating?> submitItemRating(int requestId, SubmitItemRatingRequest request) async {
-    final result = await _send('ratings:item:submit', {
+  Future<void> submitItemRating(int requestId, SubmitItemRatingRequest request) async {
+    await _send('ratings:item:submit', {
       'request_id': requestId,
       ...request.toJson(),
     });
-    if (result == null) return null;
-    return ItemRating.fromJson(result as Map<String, dynamic>);
   }
 
   Future<UserProfile?> getUserProfile(int userId) async {
@@ -153,13 +137,11 @@ class WsApiClient {
     return UserProfile.fromJson(result as Map<String, dynamic>);
   }
 
-  Future<UserProfile?> updateUserProfile(int userId, UpdateUserProfileRequest request) async {
-    final result = await _send('users:profile:update', {
+  Future<void> updateUserProfile(int userId, UpdateUserProfileRequest request) async {
+    await _send('users:profile:update', {
       'user_id': userId,
       ...request.toJson(),
     });
-    if (result == null) return null;
-    return UserProfile.fromJson(result as Map<String, dynamic>);
   }
 
   Future<List<ItemOverview>> getUserItems(int userId) async {
@@ -180,13 +162,13 @@ class WsApiClient {
     await _send('users:unfollow', {'user_id': userId});
   }
 
-  Future<UploadItemImageResponse?> uploadUserAvatar(int userId, UploadItemImageRequest request) async {
+  Future<String?> uploadUserAvatar(int userId, UploadItemImageRequest request) async {
     final result = await _send('users:avatar:upload', {
       'user_id': userId,
       ...request.toJson(),
     });
     if (result == null) return null;
-    return UploadItemImageResponse.fromJson(result as Map<String, dynamic>);
+    return (result as Map<String, dynamic>)['uuid'] as String?;
   }
 
   Future<void> deleteUserAvatar(int userId) async {
